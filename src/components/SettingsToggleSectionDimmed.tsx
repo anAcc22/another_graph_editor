@@ -1,7 +1,9 @@
 import { Settings } from "../types";
+import { InfoTitle } from "./InfoTitle";
 
 interface Props {
   title: string;
+  info?: string;
   leftLabel: string;
   rightLabel: string;
   toggleId: string;
@@ -12,6 +14,7 @@ interface Props {
 
 export function SettingsToggleSectionDimmed({
   title,
+  info,
   leftLabel,
   rightLabel,
   toggleId,
@@ -21,9 +24,7 @@ export function SettingsToggleSectionDimmed({
 }: Props) {
   return (
     <>
-      <h4 className="font-semibold text-base text-border-hover">
-        <s>{title}</s>
-      </h4>
+      <InfoTitle title={title} info={info} dimmed />
       <div className="flex font-light text-sm justify-between">
         <span>
           <span>

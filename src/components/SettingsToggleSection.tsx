@@ -1,7 +1,9 @@
 import { Settings } from "../types";
+import { InfoTitle } from "./InfoTitle";
 
 interface Props {
   title: string;
+  info?: string;
   leftLabel: string;
   rightLabel: string;
   toggleId: string;
@@ -57,6 +59,7 @@ function fixSettingsModes(newSettings: Settings, settingsName: string) {
 
 export function SettingsToggleSection({
   title,
+  info,
   leftLabel,
   rightLabel,
   toggleId,
@@ -66,7 +69,7 @@ export function SettingsToggleSection({
 }: Props) {
   return (
     <>
-      <h4 className="font-semibold text-base">{title}</h4>
+      <InfoTitle title={title} info={info} />
       <div className="flex font-light text-sm justify-between">
         <span>
           <span>

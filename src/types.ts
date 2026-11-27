@@ -48,6 +48,15 @@ export interface Settings {
   showVBCC: boolean;
   showBridges: boolean;
   showMSTs: boolean;
+  showShortestPaths: boolean;
+  showTopoSort: boolean;
+  showTreeDiameter: boolean;
+  showTreeInfo: boolean;
+  spSource: string;
+  spTarget: string;
+  treeRoot: string;
+  lcaU: string;
+  lcaV: string;
   treeMode: boolean;
   bipartiteMode: boolean;
   gridMode: boolean;
@@ -87,6 +96,19 @@ export type BackedgeMap = Map<string, boolean>;
 export type BridgeMap = Map<string, boolean>;
 
 export type MSTMap = Map<string, boolean>;
+
+export type EdgeHighlight = "bold" | "accent" | "alert";
+
+export interface GraphInfo {
+  spAlgo: "BFS" | "0-1 BFS" | "Dijkstra" | "Bellman-Ford";
+  isDAG: boolean;
+  names: string[]; // visible node names, as displayed on the canvas
+}
+
+export interface AlgoOverlay {
+  badges: Map<string, string[]>;
+  edges: Map<string, EdgeHighlight>;
+}
 
 export type Position = [number, number];
 export interface PositionMap {

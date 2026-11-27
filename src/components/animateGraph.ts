@@ -1,4 +1,4 @@
-import { PositionMap, TestCases } from "../types";
+import { AlgoOverlay, GraphInfo, PositionMap, TestCases } from "../types";
 import { Settings } from "../types";
 import {
   ColorMap,
@@ -27,6 +27,19 @@ import { buildEBCC } from "./graphEBCC";
 import { buildVBCC } from "./graphVBCC";
 
 import { buildMSTs } from "./graphMSTs";
+
+import {
+  buildArcGraph,
+  displayName,
+  newOverlay,
+  resolveNode,
+} from "./graphAlgoUtils";
+import {
+  buildShortestPaths,
+  detectShortestPathAlgo,
+} from "./graphShortestPaths";
+import { buildTopoSort, isDAG } from "./graphTopoSort";
+import { buildTreeDiameters, buildTreeInfo } from "./graphTrees";
 
 import { drawLine, drawArrow, drawBridge, drawEdgeLabel } from "./drawingTools";
 import { drawCircle, drawHexagon, drawOctagon } from "./drawingTools";
@@ -124,6 +137,11 @@ const EDGE_LABEL_DARK = "hsl(30, 70%, 60%)";
 const NODE_LABEL_DARK = "hsl(30, 100%, 50%)";
 const NODE_LABEL_OUTLINE_DARK = "hsl(10, 2%, 30%)";
 
+const ALGO_ACCENT_LIGHT = "hsl(210, 85%, 45%)";
+const ALGO_ACCENT_DARK = "hsl(200, 90%, 62%)";
+const ALGO_ALERT_LIGHT = "hsl(0, 75%, 48%)";
+const ALGO_ALERT_DARK = "hsl(0, 85%, 65%)";
+
 const TEXT_Y_OFFSET = 1;
 
 const NODE_FRICTION = 0.05;
@@ -203,6 +221,9 @@ let edgeLabelColor = EDGE_LABEL_LIGHT;
 
 let fillColors = FILL_COLORS_LIGHT;
 
+let algoAccentColor = ALGO_ACCENT_LIGHT;
+let algoAlertColor = ALGO_ALERT_LIGHT;
+
 let canvasWidth: number;
 let canvasHeight: number;
 
@@ -247,6 +268,15 @@ let settings: Settings = {
   showVBCC: false,
   showBridges: false,
   showMSTs: false,
+  showShortestPaths: false,
+  showTopoSort: false,
+  showTreeDiameter: false,
+  showTreeInfo: false,
+  spSource: "",
+  spTarget: "",
+  treeRoot: "",
+  lcaU: "",
+  lcaV: "",
   treeMode: false,
   bipartiteMode: false,
   gridMode: false,
@@ -302,6 +332,9 @@ let cutMap: CutMap | undefined = undefined;
 let bridgeMap: BridgeMap | undefined = undefined;
 
 let positionMap: PositionMap | undefined = undefined;
+
+let algoOverlay: AlgoOverlay | undefined = undefined;
+let markOrder: string[] = []; // NOTE: marked nodes, in the order they were marked
 let testCaseBoundingBoxes: Map<number, Bounds> | undefined = undefined;
 
 function updateNodes(graphNodes: string[]): void {
@@ -539,6 +572,8 @@ function buildSettings(): void {
     nodeLabelColor = NODE_LABEL_DARK;
     nodeLabelOutlineColor = NODE_LABEL_OUTLINE_DARK;
     edgeLabelColor = EDGE_LABEL_DARK;
+    algoAccentColor = ALGO_ACCENT_DARK;
+    algoAlertColor = ALGO_ALERT_DARK;
   } else {
     strokeColor = STROKE_COLOR_LIGHT;
     textColor = TEXT_COLOR_LIGHT;
@@ -547,6 +582,8 @@ function buildSettings(): void {
     nodeLabelColor = NODE_LABEL_LIGHT;
     nodeLabelOutlineColor = NODE_LABEL_OUTLINE_LIGHT;
     edgeLabelColor = EDGE_LABEL_LIGHT;
+    algoAccentColor = ALGO_ACCENT_LIGHT;
+    algoAlertColor = ALGO_ALERT_LIGHT;
   }
 
   nodeRadius = settings.nodeRadius;
@@ -610,6 +647,78 @@ function buildSettings(): void {
       mstMap = buildMSTs(nodes, edges, edgeLabels);
     }
   }
+
+  buildAlgoOverlay();
+}
+
+function buildAlgoOverlay(): void {
+  algoOverlay = undefined;
+
+  const g = buildArcGraph(nodes, edges, edgeLabels, directed, nodesToConceal);
+
+  publishGraphInfo({
+    spAlgo: detectShortestPathAlgo(g),
+    isDAG: directed ? isDAG(g) : true,
+    names: g.nodes.map((u) => displayName(u, labelOffset)),
+  });
+
+  const wantShortestPaths = settings.showShortestPaths;
+  const wantTopoSort = directed && settings.showTopoSort;
+  const wantTreeDiameter = !directed && settings.showTreeDiameter;
+  const wantTreeInfo = !directed && settings.showTreeInfo;
+
+  if (!(wantShortestPaths || wantTopoSort || wantTreeDiameter || wantTreeInfo))
+    return;
+
+  markOrder = markOrder.filter(
+    (u) => nodeMap.has(u) && nodeMap.get(u)!.selected && !nodesToConceal.has(u),
+  );
+  for (const u of nodes) {
+    // NOTE: nodes marked without going through the click handler
+    if (nodeMap.get(u)?.selected && !markOrder.includes(u)) markOrder.push(u);
+  }
+
+  // NOTE: typed names win; marked nodes (in click order) are the fallback
+  const marked = markOrder.filter((u) => g.arcs.has(u));
+  const typed = (name: string) => resolveNode(g, name, labelOffset);
+
+  const ov = newOverlay();
+
+  if (wantShortestPaths) {
+    const source = typed(settings.spSource) ?? marked[0];
+    const target = typed(settings.spTarget) ?? marked.find((u) => u !== source);
+    buildShortestPaths(g, source, target, ov);
+  }
+  if (wantTopoSort) buildTopoSort(g, ov);
+  if (wantTreeDiameter) buildTreeDiameters(g, ov);
+  if (wantTreeInfo) {
+    const root =
+      typed(settings.treeRoot) ?? (marked.length === 1 ? marked[0] : undefined);
+    const lcaU = typed(settings.lcaU);
+    const lcaV = typed(settings.lcaV);
+    let lca: [string, string] | undefined = undefined;
+    if (lcaU !== undefined && lcaV !== undefined) lca = [lcaU, lcaV];
+    else if (marked.length >= 2) lca = [marked[0], marked[1]];
+    buildTreeInfo(g, root, lca, ov);
+  }
+
+  algoOverlay = ov;
+}
+
+let lastGraphInfo = "";
+
+// NOTE: lets the settings panel know which algorithm applies to this graph
+function publishGraphInfo(info: GraphInfo): void {
+  const key = JSON.stringify(info);
+  if (key === lastGraphInfo) return;
+  lastGraphInfo = key;
+  window.dispatchEvent(
+    new CustomEvent<GraphInfo>("graphinfo", { detail: info }),
+  );
+}
+
+export function getGraphInfo(): GraphInfo | undefined {
+  return lastGraphInfo === "" ? undefined : JSON.parse(lastGraphInfo);
 }
 
 export function updateGraph(testCases: TestCases) {
@@ -730,6 +839,7 @@ export function resizeGraph(width: number, height: number) {
 
 export function updateDirected(d: boolean) {
   directed = d;
+  buildSettings();
 }
 
 export function updateSettings(s: Settings) {
@@ -851,6 +961,20 @@ function renderNodes(renderer: GraphRenderer) {
         nodeLabelOutlineColor,
       );
     }
+
+    const badges = algoOverlay?.badges.get(u);
+    if (badges !== undefined && badges.length) {
+      const badgeFontSize = Math.max(settings.fontSize - 3, 9);
+      renderer.font = `${badgeFontSize}px JB`;
+      renderer.textBaseline = "middle";
+      renderer.textAlign = "center";
+      renderer.fillStyle = algoAccentColor;
+      renderer.fillText(
+        badges.join(" "),
+        node.pos.x,
+        node.pos.y + nodeRadius + nodeBorderWidthHalf + badgeFontSize * 0.8,
+      );
+    }
   }
 }
 
@@ -947,6 +1071,16 @@ function renderEdges(renderer: GraphRenderer) {
       mstMap.get(e)
     ) {
       thickness *= 2;
+    }
+
+    const algoHighlight = algoOverlay?.edges.get(e);
+    if (algoHighlight !== undefined) {
+      thickness *= 2;
+      if (algoHighlight !== "bold" && edgeMap.get(e) === undefined) {
+        finalColor =
+          algoHighlight === "accent" ? algoAccentColor : algoAlertColor;
+        ebccEdgeColor = undefined;
+      }
     }
 
     let isSelected = false;
@@ -1421,7 +1555,12 @@ export function animateGraph(
       if (draggedNodes.length) {
         const u = draggedNodes[0];
         const sel = nodeMap.get(u)!.selected;
-        if (settings.markedNodes) nodeMap.get(u)!.selected = !sel;
+        if (settings.markedNodes) {
+          nodeMap.get(u)!.selected = !sel;
+          markOrder = markOrder.filter((x) => x !== u);
+          if (!sel) markOrder.push(u);
+          buildAlgoOverlay();
+        }
         if (settings.markColor === 2) {
           nodeMap.get(u)!.markColor = undefined;
         } else if (settings.markColor >= 3) {

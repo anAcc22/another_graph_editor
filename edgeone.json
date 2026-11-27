@@ -1,6 +1,0 @@
-{
-    "name": "another-graph-editor",
-    "buildCommand": "pnpm run build",
-    "installCommand": "pnpm install",
-    "outputDirectory": "./dist"
-}

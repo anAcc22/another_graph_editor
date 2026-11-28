@@ -20,6 +20,8 @@ export interface TestCase {
   inputFormat: InputFormat;
 }
 
+export type EdgesMode = "list" | "matrix";
+
 export type TestCases = Map<number, TestCase>;
 
 export interface Settings {
@@ -52,11 +54,21 @@ export interface Settings {
   showTopoSort: boolean;
   showTreeDiameter: boolean;
   showTreeInfo: boolean;
+  showEuler: boolean;
+  showFlow: boolean;
+  showMatching: boolean;
+  showDfsOrder: boolean;
+  showCycle: boolean;
+  showCondensation: boolean;
+  showCentroid: boolean;
   spSource: string;
   spTarget: string;
   treeRoot: string;
   lcaU: string;
   lcaV: string;
+  flowSource: string;
+  flowSink: string;
+  dfsRoot: string;
   treeMode: boolean;
   bipartiteMode: boolean;
   gridMode: boolean;
@@ -97,17 +109,48 @@ export type BridgeMap = Map<string, boolean>;
 
 export type MSTMap = Map<string, boolean>;
 
-export type EdgeHighlight = "bold" | "accent" | "alert";
+export type EdgeHighlight = "bold" | "dashed" | "accent" | "alert";
+
+export interface TestCaseStats {
+  id: number; // testcase number (tab order)
+  n: number;
+  m: number;
+  minDeg: number; // undirected: degree; directed: in + out
+  maxDeg: number;
+  minIn: number;
+  maxIn: number;
+  minOut: number;
+  maxOut: number;
+  components: number; // weakly connected components
+  selfLoops: number;
+  multiEdges: number; // edges beyond the first between the same pair
+  weightMin?: number;
+  weightMax?: number;
+  connected: boolean;
+  tree: boolean;
+  forest: boolean;
+  dag: boolean;
+  bipartite: boolean;
+}
 
 export interface GraphInfo {
   spAlgo: "BFS" | "0-1 BFS" | "Dijkstra" | "Bellman-Ford";
   isDAG: boolean;
   names: string[]; // visible node names, as displayed on the canvas
+  stats: TestCaseStats[];
+  euler?: "circuit" | "path" | "none";
+  maxFlow?: number;
+  matching?: number;
+  bipartite?: boolean;
+  girth?: number | null; // null: acyclic
+  sccCount?: number;
 }
 
 export interface AlgoOverlay {
   badges: Map<string, string[]>;
   edges: Map<string, EdgeHighlight>;
+  edgeTexts: Map<string, string>; // replaces the edge label when present
+  info: Partial<GraphInfo>; // results shown in the settings panel
 }
 
 export type Position = [number, number];

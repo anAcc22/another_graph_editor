@@ -3,8 +3,10 @@ import { InputTabs } from "./components/InputTabs";
 import { GraphCanvas } from "./components/GraphCanvas";
 import { GraphSettings } from "./components/GraphSettings";
 
+import { CornerBar } from "./components/CornerBar";
 import { InitScreen } from "./components/InitScreen";
 import { RandomizerScreen } from "./components/RandomizerScreen";
+import { ExportScreen } from "./components/ExportScreen";
 
 import { Settings } from "./types";
 import { SettingsFormat } from "./types";
@@ -14,12 +16,24 @@ import { SettingsFormatList } from "./types";
 
 import { getDefaultGraph } from "./components/utils";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import {
+  applySharedInputs,
+  buildShareUrl,
+  sharedDirected,
+  sharedTestCases,
+} from "./components/shareState";
+
+const SHARED = sharedTestCases();
+const SHARED_IDS = SHARED === undefined ? [0] : [...SHARED.keys()];
 
 function App() {
-  const [testCaseNumber, setTestCaseNumber] = useState<number>(0);
+  const [testCaseNumber, setTestCaseNumber] = useState<number>(
+    SHARED_IDS.length - 1,
+  );
   const [currentId, setCurrentId] = useState<number>(0);
   const [testCases, setTestCases] = useState<TestCases>(() => {
+    if (SHARED !== undefined) return SHARED;
     const init = new Map<number, TestCase>();
     init.set(0, {
       graphEdges: getDefaultGraph(),
@@ -29,10 +43,15 @@ function App() {
     return init;
   });
 
-  const [directed, setDirected] = useState<boolean>(false);
+  const [directed, setDirected] = useState<boolean>(sharedDirected() ?? false);
 
-  const [tabs, setTabs] = useState<number[]>([0]);
-  const [inputs, setInputs] = useState<number[]>([0]);
+  const [tabs, setTabs] = useState<number[]>(SHARED_IDS);
+  const [inputs, setInputs] = useState<number[]>(SHARED_IDS);
+
+  const [shareCopied, setShareCopied] = useState<boolean>(false);
+  const [exportOpen, setExportOpen] = useState<boolean>(false);
+
+  useEffect(() => applySharedInputs(), []);
 
   const [settings, setSettings] = useState<Settings>({
     language:
@@ -102,11 +121,21 @@ function App() {
     showTopoSort: false,
     showTreeDiameter: false,
     showTreeInfo: false,
+    showEuler: false,
+    showFlow: false,
+    showMatching: false,
+    showDfsOrder: false,
+    showCycle: false,
+    showCondensation: false,
+    showCentroid: false,
     spSource: "",
     spTarget: "",
     treeRoot: "",
     lcaU: "",
     lcaV: "",
+    flowSource: "",
+    flowSink: "",
+    dfsRoot: "",
     treeMode: false,
     bipartiteMode: false,
     lockMode: false,
@@ -191,63 +220,6 @@ function App() {
               no-scrollbar`
         }
       >
-        <div
-          className="sm:top-2 lg:top-2 sm:right-2 lg:right-2 absolute flex
-            space-x-3 font-jetbrains text-base"
-        >
-          <div
-            className="flex space-x-2 border-2 border-border rounded-lg
-              justify-between items-center z-20 px-2 h-9"
-          >
-            <button
-              className={
-                settings.language == "en" ? "text-selected" : "text-text"
-              }
-              onClick={() => {
-                setSettings({ ...settings, language: "en" });
-                localStorage.setItem("language", "en");
-              }}
-            >
-              EN
-            </button>
-            <div>|</div>
-            <button
-              className={
-                settings.language == "cn" ? "text-selected" : "text-text"
-              }
-              onClick={() => {
-                setSettings({ ...settings, language: "cn" });
-                localStorage.setItem("language", "cn");
-              }}
-            >
-              中文
-            </button>
-          </div>
-          <a
-            className="space-x-2 flex border-2 border-border rounded-lg px-2
-              py-1 justify-between items-center hover:border-border-hover z-20
-              bg-block h-9"
-            href="https://github.com/hungg261/another_graph_editor"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {settings.darkMode ? (
-              <img
-                width={18}
-                src="github-mark/github-mark-white.svg"
-                alt="Github Logo"
-              />
-            ) : (
-              <img
-                width={18}
-                src="github-mark/github-mark.svg"
-                alt="Github Logo"
-              />
-            )}
-            <div className="ml-2">Github</div>
-          </a>
-        </div>
-
         {init ? (
           <InitScreen
             settings={settings}
@@ -268,6 +240,19 @@ function App() {
             setRandomizer={setRandomizer}
             randomizerConfig={randomizerConfig}
             setRandomizerConfig={setRandomizerConfig}
+          />
+        ) : (
+          <></>
+        )}
+
+        {exportOpen ? (
+          <ExportScreen
+            settings={settings}
+            setExport={setExportOpen}
+            testCases={testCases}
+            directed={directed}
+            tabs={tabs}
+            currentId={currentId}
           />
         ) : (
           <></>
@@ -298,6 +283,7 @@ function App() {
             directed={directed}
             settings={settings}
             setSettings={setSettings}
+            setExport={setExportOpen}
           />
         </div>
 
@@ -310,6 +296,40 @@ function App() {
             setSettings={setSettings}
           />
         )}
+
+        <CornerBar
+          settings={settings}
+          setSettings={setSettings}
+          extra={
+            <button
+              className="flex items-center h-7 px-2 border-2 border-border
+                rounded-md bg-block hover:border-border-hover"
+              title={
+                settings.language === "en"
+                  ? "Copy a link that reopens these inputs"
+                  : "复制可恢复当前输入的链接"
+              }
+              onClick={() => {
+                const url = buildShareUrl(directed, tabs, testCases);
+                navigator.clipboard
+                  ?.writeText(url)
+                  .then(() => {
+                    setShareCopied(true);
+                    setTimeout(() => setShareCopied(false), 1500);
+                  })
+                  .catch(() => window.prompt("URL", url));
+              }}
+            >
+              {shareCopied
+                ? settings.language === "en"
+                  ? "Copied!"
+                  : "已复制!"
+                : settings.language === "en"
+                  ? "Share"
+                  : "分享"}
+            </button>
+          }
+        />
       </div>
     </>
   );

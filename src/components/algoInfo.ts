@@ -1,8 +1,8 @@
 import { GraphInfo } from "../types";
 
-type Lang = "en" | "cn";
+export type Lang = "en" | "cn";
 
-type InfoKey =
+export type InfoKey =
   | "components"
   | "scc"
   | "ebcc"
@@ -12,7 +12,14 @@ type InfoKey =
   | "shortestPaths"
   | "topoSort"
   | "treeDiameter"
-  | "rootedTree";
+  | "rootedTree"
+  | "euler"
+  | "maxFlow"
+  | "matching"
+  | "dfsOrder"
+  | "girth"
+  | "condensation"
+  | "centroid";
 
 // NOTE: tooltip texts shown by the (i) icon next to each algorithm
 const INFO: Record<InfoKey, Record<Lang, string>> = {
@@ -117,6 +124,81 @@ const INFO: Record<InfoKey, Record<Lang, string>> = {
       "LCA(u, v)：u 和 v 最深的公共祖先，并高亮 u–v 路径。\n" +
       "默认以每棵树中编号最小的节点为根。可在下方输入节点，" +
       "或点击标记 1 个节点（根）/ 2 个节点（LCA 查询）。",
+  },
+  euler: {
+    en:
+      "Eulerian path / circuit (Hierholzer): a walk using every edge exactly " +
+      "once. #k is the edge's position on the walk.\n" +
+      "Undirected: 0 odd-degree nodes → circuit, 2 → path.\n" +
+      "Directed: in = out everywhere → circuit; one node out−in = 1 and one " +
+      "in−out = 1 → path.\nAll edges must be in one component (otherwise " +
+      "each part is marked split).",
+    cn:
+      "欧拉路径 / 回路（Hierholzer）：恰好经过每条边一次。#k 表示该边在路径中的序号。\n" +
+      "无向图：奇度点 0 个 → 回路，2 个 → 路径。\n" +
+      "有向图：所有点入度 = 出度 → 回路；恰有一点出−入 = 1、一点入−出 = 1 → 路径。\n" +
+      "所有边必须在同一连通分量中（否则各部分标记 split）。",
+  },
+  maxFlow: {
+    en:
+      "Maximum flow (Dinic) from S to T. Capacity = edge weight if every " +
+      "edge has a non-negative integer weight, otherwise 1 (= number of " +
+      "edge-disjoint paths). Edges show flow/capacity; edges of a minimum " +
+      "cut are red. Undirected edges carry flow in either direction.\n" +
+      "Defaults: S = smallest node, T = largest node. Type nodes below, or " +
+      "mark nodes on click (1st = S, 2nd = T).",
+    cn:
+      "最大流（Dinic），从 S 到 T。若所有边权为非负整数则容量为边权，否则为 1" +
+      "（即边不相交路径数）。边上显示 流量/容量，最小割的边为红色。无向边可双向流。\n" +
+      "默认：S 为最小节点，T 为最大节点。可在下方输入，或点击标记节点（第 1 个为 S，第 2 个为 T）。",
+  },
+  matching: {
+    en:
+      "Maximum bipartite matching (Hopcroft–Karp). Sides come from a " +
+      "2-coloring (L / R); matched edges are highlighted.\n" +
+      "If the graph is not bipartite, an odd cycle is drawn in red.",
+    cn:
+      "二分图最大匹配（Hopcroft–Karp）。左右部由二染色得到（L / R），匹配边高亮。\n" +
+      "若不是二分图，用红色标出一个奇环。",
+  },
+  dfsOrder: {
+    en:
+      "DFS from the root (smallest node by default), neighbours in increasing " +
+      "order. [tin,tout]: tin = visit order, tout = largest tin in the " +
+      "subtree, so v is in u's subtree iff tin[u] ≤ tin[v] ≤ tout[u].\n" +
+      "Tree edges bold, back edges red (B); directed graphs also show " +
+      "forward (F) and cross (C) edges dashed.",
+    cn:
+      "从根开始 DFS（默认最小节点），按编号从小到大访问邻居。[tin,tout]：tin 为访问序，" +
+      "tout 为子树中最大的 tin，v 在 u 的子树中当且仅当 tin[u] ≤ tin[v] ≤ tout[u]。\n" +
+      "树边加粗，返祖边红色（B）；有向图还会用虚线显示前向边（F）和横叉边（C）。",
+  },
+  girth: {
+    en:
+      "Girth: length of the shortest cycle (unweighted), found by a BFS " +
+      "from every node. The cycle is drawn in red. Self-loops count as 1 " +
+      "and parallel undirected edges as 2.",
+    cn:
+      "围长：最短环的长度（不计边权），从每个点 BFS 求得，环用红色显示。" +
+      "自环长度为 1，无向重边长度为 2。",
+  },
+  condensation: {
+    en:
+      "Condensation (Tarjan): scc=k numbers the strongly connected components " +
+      "in topological order of the condensed DAG (scc=1 has no incoming " +
+      "edges from other SCCs). Edges between SCCs are bold.",
+    cn:
+      "缩点（Tarjan）：scc=k 按缩点后 DAG 的拓扑序给强连通分量编号" +
+      "（scc=1 没有来自其他分量的入边）。分量之间的边加粗。",
+  },
+  centroid: {
+    en:
+      "Centroid: the node whose removal leaves parts of at most n/2 nodes " +
+      "(a tree has 1 or 2). max= is the size of the largest remaining part.\n" +
+      "Only components that are trees are analysed.",
+    cn:
+      "重心：删除后剩余各部分大小都不超过 n/2 的节点（树有 1 或 2 个）。" +
+      "max= 为最大剩余部分的大小。\n只处理是树的连通分量。",
   },
 };
 

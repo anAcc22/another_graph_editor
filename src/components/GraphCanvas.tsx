@@ -21,6 +21,7 @@ interface Props {
   directed: boolean;
   settings: Settings;
   setSettings: React.Dispatch<React.SetStateAction<Settings>>;
+  setExport: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
 function oversampleCanvas(
@@ -65,6 +66,7 @@ export function GraphCanvas({
   directed,
   settings,
   setSettings,
+  setExport,
 }: Props) {
   let refMain = useRef<HTMLCanvasElement>(null);
   let refAnnotation = useRef<HTMLCanvasElement>(null);
@@ -606,7 +608,19 @@ export function GraphCanvas({
               right-0 w-full h-full absolute pointer-events-none"
           ></canvas>
         </div>
-        <div className="flex justify-end">
+        <div className="flex justify-end space-x-3">
+          <button
+            className="font-jetbrains text-sm mt-3 border-2 border-border
+              rounded-lg px-2 py-1.5 hover:border-border-hover"
+            title={
+              settings.language == "en"
+                ? "Copy the graph as problem input (edge list, matrix, DOT…)"
+                : "将图导出为题目输入格式（边列表、矩阵、DOT…）"
+            }
+            onClick={() => setExport(true)}
+          >
+            {settings.language == "en" ? "Export" : "导出"}
+          </button>
           <div
             className="font-jetbrains text-sm mt-3 text-center border-2
               border-border rounded-lg px-2 py-1.5 justify-between items-center

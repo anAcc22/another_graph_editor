@@ -13,7 +13,7 @@ import {
  * analysed on its own; other components are left alone.
  */
 
-function treeComponents(g: ArcGraph): string[][] {
+export function treeComponents(g: ArcGraph): string[][] {
   const comp = new Map<string, number>();
   const comps: string[][] = [];
 
@@ -39,14 +39,14 @@ function treeComponents(g: ArcGraph): string[][] {
   return comps.filter((c, i) => c.length >= 2 && edgeCnt[i] === c.length - 1);
 }
 
-interface TreeWalk {
+export interface TreeWalk {
   dist: Map<string, number>;
   depth: Map<string, number>;
   parArc: Map<string, Arc & { from: string }>;
   order: string[]; // preorder: parents come before children
 }
 
-function walkTree(g: ArcGraph, root: string, useWeights: boolean): TreeWalk {
+export function walkTree(g: ArcGraph, root: string, useWeights: boolean): TreeWalk {
   const dist = new Map<string, number>([[root, 0]]);
   const depth = new Map<string, number>([[root, 0]]);
   const parArc = new Map<string, Arc & { from: string }>();
@@ -153,6 +153,44 @@ export function buildTreeInfo(
         u = p.from;
       }
       addBadge(ov, u, "LCA");
+    }
+  }
+}
+
+/* Centroid(s) of every tree component: the node(s) whose removal leaves
+ * parts of at most n/2 nodes. Badge max= is the size of the largest part.
+ */
+export function buildCentroids(g: ArcGraph, ov: AlgoOverlay): void {
+  for (const comp of treeComponents(g)) {
+    const walk = walkTree(g, comp[0], false);
+    const n = comp.length;
+
+    const size = new Map<string, number>();
+    const heavy = new Map<string, number>(); // largest child subtree
+    for (const u of comp) {
+      size.set(u, 1);
+      heavy.set(u, 0);
+    }
+    for (let i = walk.order.length - 1; i > 0; i--) {
+      const u = walk.order[i];
+      const p = walk.parArc.get(u)!.from;
+      size.set(p, size.get(p)! + size.get(u)!);
+      heavy.set(p, Math.max(heavy.get(p)!, size.get(u)!));
+    }
+
+    let best = Infinity;
+    const part = new Map<string, number>();
+    for (const u of comp) {
+      const m = Math.max(heavy.get(u)!, n - size.get(u)!);
+      part.set(u, m);
+      best = Math.min(best, m);
+    }
+
+    for (const u of comp) {
+      if (part.get(u) === best) {
+        addBadge(ov, u, "centroid");
+        addBadge(ov, u, "max=" + best);
+      }
     }
   }
 }

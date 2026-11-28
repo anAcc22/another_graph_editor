@@ -1,9 +1,9 @@
 import { AlgoOverlay } from "../types";
 import {
-  Arc,
   ArcGraph,
   addBadge,
   compareNodes,
+  findDirectedCycle,
   highlightEdge,
 } from "./graphAlgoUtils";
 
@@ -41,38 +41,10 @@ export function buildTopoSort(g: ArcGraph, ov: AlgoOverlay): void {
     return;
   }
 
-  // NOTE: iterative DFS (0 = unseen, 1 = on stack, 2 = done)
-  const color = new Map<string, number>();
-  for (const s of g.nodes) {
-    if (color.get(s)) continue;
-    const stack: { u: string; i: number }[] = [{ u: s, i: 0 }];
-    const stackArcs: Arc[] = []; // stackArcs[j] enters stack[j + 1]
-    color.set(s, 1);
-    while (stack.length) {
-      const top = stack[stack.length - 1];
-      const list = g.arcs.get(top.u)!;
-      if (top.i < list.length) {
-        const a = list[top.i++];
-        const c = color.get(a.to) ?? 0;
-        if (c === 0) {
-          color.set(a.to, 1);
-          stackArcs.push(a);
-          stack.push({ u: a.to, i: 0 });
-        } else if (c === 1) {
-          const k = stack.findIndex((x) => x.u === a.to);
-          for (const b of stackArcs.slice(k))
-            highlightEdge(ov, b.edge, "alert");
-          highlightEdge(ov, a.edge, "alert");
-          addBadge(ov, a.to, "cycle");
-          return;
-        }
-      } else {
-        color.set(top.u, 2);
-        stack.pop();
-        stackArcs.pop();
-      }
-    }
-  }
+  const cycle = findDirectedCycle(g);
+  if (cycle === undefined) return;
+  for (const b of cycle) highlightEdge(ov, b.edge, "alert");
+  addBadge(ov, cycle[cycle.length - 1].to, "cycle");
 }
 
 export function isDAG(g: ArcGraph): boolean {

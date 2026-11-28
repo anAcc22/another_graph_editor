@@ -2,16 +2,25 @@ import { useEffect, useState } from "react";
 import { GraphInfo, Settings } from "../types";
 import { SettingsToggleSection } from "./SettingsToggleSection";
 import { SettingsToggleSectionDimmed } from "./SettingsToggleSectionDimmed";
-import { algoInfo, shortestPathTitle, topoSortTitle } from "./algoInfo";
+import {
+  ALGOS,
+  AlgoEntry,
+  GROUPS,
+  GroupId,
+  NodeField,
+  algoInfo,
+  appliesTo,
+  entryTitle,
+  matchesQuery,
+} from "./algoRegistry";
 import { getGraphInfo } from "./animateGraph";
+import { GraphStats } from "./GraphStatsPanel";
 
 interface Props {
   directed: boolean;
   settings: Settings;
   setSettings: React.Dispatch<React.SetStateAction<Settings>>;
 }
-
-type NodeField = "spSource" | "spTarget" | "treeRoot" | "lcaU" | "lcaV";
 
 interface NodeInputProps {
   label: string;
@@ -58,10 +67,30 @@ function NodeInput({
   );
 }
 
+const OPEN_KEY = "algoGroupsOpen";
+
+function loadOpenGroups(): Record<GroupId, boolean> {
+  const fallback: Record<GroupId, boolean> = {
+    connectivity: true,
+    paths: false,
+    flow: false,
+    trees: false,
+  };
+  try {
+    const raw = localStorage.getItem(OPEN_KEY);
+    if (raw !== null) return { ...fallback, ...JSON.parse(raw) };
+  } catch {
+    // NOTE: ignore broken storage, fall back to defaults
+  }
+  return fallback;
+}
+
 export function AlgorithmSettings({ directed, settings, setSettings }: Props) {
   const [graphInfo, setGraphInfo] = useState<GraphInfo | undefined>(
     getGraphInfo(),
   );
+  const [open, setOpen] = useState<Record<GroupId, boolean>>(loadOpenGroups);
+  const [query, setQuery] = useState<string>("");
 
   useEffect(() => {
     const onInfo = (e: Event) => {
@@ -73,42 +102,88 @@ export function AlgorithmSettings({ directed, settings, setSettings }: Props) {
 
   const lang = settings.language;
   const en = lang == "en";
+  const searching = query.trim() !== "";
 
-  const toggle = (
-    title: string,
-    info: string,
-    toggleId: string,
-    settingsName: keyof Settings,
-    dimmed = false,
-  ) => {
-    const Section = dimmed
+  const toggleGroup = (id: GroupId) => {
+    setOpen((o) => {
+      const next = { ...o, [id]: !o[id] };
+      try {
+        localStorage.setItem(OPEN_KEY, JSON.stringify(next));
+      } catch {
+        // NOTE: storage may be unavailable (private mode)
+      }
+      return next;
+    });
+  };
+
+  const renderEntry = (a: AlgoEntry) => {
+    const title = entryTitle(a, directed, graphInfo, lang);
+
+    if (!appliesTo(a, directed)) {
+      // NOTE: only reachable while searching, so the user knows it exists
+      return (
+        <div key={a.toggleId} className="flex flex-col opacity-50">
+          <span className="font-semibold text-base">{title}</span>
+          <span className="text-xs font-light">
+            {a.applies === "directed"
+              ? en
+                ? "(directed only)"
+                : "（仅有向图）"
+              : en
+                ? "(undirected only)"
+                : "（仅无向图）"}
+          </span>
+        </div>
+      );
+    }
+
+    const Section = a.dimmed?.()
       ? SettingsToggleSectionDimmed
       : SettingsToggleSection;
+
     return (
-      <Section
-        title={title}
-        info={info}
-        leftLabel={en ? "Hide" : "隐藏"}
-        rightLabel={en ? "Show" : "展示"}
-        toggleId={toggleId}
-        settingsName={settingsName}
-        settings={settings}
-        setSettings={setSettings}
-      />
+      <div key={a.toggleId} className="flex flex-col space-y-1">
+        <Section
+          title={title}
+          info={algoInfo(a.info(directed), lang)}
+          leftLabel={en ? "Hide" : "隐藏"}
+          rightLabel={en ? "Show" : "展示"}
+          toggleId={a.toggleId}
+          settingsName={a.settingsName}
+          settings={settings}
+          setSettings={setSettings}
+        />
+        {a.inputs !== undefined && settings[a.settingsName] ? (
+          <div className="flex flex-col space-y-1">
+            {a.inputs.map((inp) => (
+              <NodeInput
+                key={inp.field}
+                label={inp.label[lang]}
+                field={inp.field}
+                graphInfo={graphInfo}
+                settings={settings}
+                setSettings={setSettings}
+              />
+            ))}
+          </div>
+        ) : (
+          <></>
+        )}
+      </div>
     );
   };
 
-  const nodeInput = (label: string, field: NodeField) => (
-    <NodeInput
-      label={label}
-      field={field}
-      graphInfo={graphInfo}
-      settings={settings}
-      setSettings={setSettings}
-    />
-  );
-
-  const isEdgeNumeric = localStorage.getItem("isEdgeNumeric") === "true";
+  const groups = GROUPS.map((grp) => {
+    const entries = ALGOS.filter(
+      (a) =>
+        a.group === grp.id &&
+        (searching ? matchesQuery(a, query) : appliesTo(a, directed)),
+    );
+    const activeCount = entries.filter(
+      (a) => appliesTo(a, directed) && settings[a.settingsName],
+    ).length;
+    return { grp, entries, activeCount };
+  }).filter((x) => x.entries.length > 0);
 
   return (
     <>
@@ -121,116 +196,72 @@ export function AlgorithmSettings({ directed, settings, setSettings }: Props) {
             : "hidden"
         }
       >
-        {toggle(
-          en ? "Components" : "连通分量",
-          algoInfo(directed ? "scc" : "components", lang),
-          "settingsComponents",
-          "showComponents",
-        )}
+        <GraphStats info={graphInfo} directed={directed} lang={lang} />
 
-        {!directed ? (
-          toggle(
-            en ? "Edge-Biconnected Components" : "边双联通分量",
-            algoInfo("ebcc", lang),
-            "settingsEBCC",
-            "showEBCC",
-          )
-        ) : (
-          <></>
-        )}
+        <div className="relative flex items-center">
+          <input
+            type="text"
+            value={query}
+            spellCheck={false}
+            placeholder={en ? "Search algorithms…" : "搜索算法…"}
+            className="w-full bg-ovr border-2 border-border rounded-md px-2 py-0.5
+              pr-7 text-sm outline-none focus:border-border-hover"
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setQuery("");
+            }}
+          />
+          {searching ? (
+            <button
+              className="absolute right-2 text-sm text-border-hover
+                hover:text-text"
+              title={en ? "Clear" : "清除"}
+              onClick={() => setQuery("")}
+            >
+              ✕
+            </button>
+          ) : (
+            <></>
+          )}
+        </div>
 
-        {!directed ? (
-          toggle(
-            en ? "Vertex-Biconnected Components" : "点双联通分量",
-            algoInfo("vbcc", lang),
-            "settingsVBCC",
-            "showVBCC",
-          )
-        ) : (
-          <></>
-        )}
-
-        {!directed ? (
-          toggle(
-            en ? "Bridges and Cut Vertices" : "割点和桥",
-            algoInfo("bridges", lang),
-            "settingsBridges",
-            "showBridges",
-          )
-        ) : (
-          <></>
-        )}
-
-        {!directed ? (
-          toggle(
-            en ? "Minimum Spanning Tree(s)" : "最小生成树（森林）",
-            algoInfo("mst", lang),
-            "settingsShowMSTs",
-            "showMSTs",
-            !isEdgeNumeric,
-          )
-        ) : (
-          <></>
-        )}
-
-        {toggle(
-          shortestPathTitle(graphInfo, lang),
-          algoInfo("shortestPaths", lang),
-          "settingsShowShortestPaths",
-          "showShortestPaths",
-        )}
-
-        {settings.showShortestPaths ? (
-          <div className="flex flex-col space-y-1">
-            {nodeInput(en ? "Source" : "起点", "spSource")}
-            {nodeInput(en ? "Target" : "终点", "spTarget")}
+        {groups.length === 0 ? (
+          <div className="text-sm font-light text-border-hover">
+            {en ? "No match" : "无匹配"}
           </div>
         ) : (
           <></>
         )}
 
-        {directed ? (
-          toggle(
-            topoSortTitle(graphInfo, lang),
-            algoInfo("topoSort", lang),
-            "settingsShowTopoSort",
-            "showTopoSort",
-          )
-        ) : (
-          <></>
-        )}
-
-        {!directed ? (
-          toggle(
-            en ? "Tree Diameter" : "树的直径",
-            algoInfo("treeDiameter", lang),
-            "settingsShowTreeDiameter",
-            "showTreeDiameter",
-          )
-        ) : (
-          <></>
-        )}
-
-        {!directed ? (
-          toggle(
-            en ? "Rooted Tree" : "有根树",
-            algoInfo("rootedTree", lang),
-            "settingsShowTreeInfo",
-            "showTreeInfo",
-          )
-        ) : (
-          <></>
-        )}
-
-        {!directed && settings.showTreeInfo ? (
-          <div className="flex flex-col space-y-1">
-            {nodeInput(en ? "Root" : "根", "treeRoot")}
-            {nodeInput("LCA: u", "lcaU")}
-            {nodeInput("LCA: v", "lcaV")}
-          </div>
-        ) : (
-          <></>
-        )}
+        {groups.map(({ grp, entries, activeCount }) => {
+          const isOpen = searching || open[grp.id];
+          return (
+            <div key={grp.id} className="flex flex-col space-y-3">
+              <button
+                className="flex items-center justify-between text-left
+                  border-b-2 border-border hover:border-border-hover pb-1"
+                onClick={() => toggleGroup(grp.id)}
+                disabled={searching}
+              >
+                <span className="font-semibold">
+                  <span className="inline-block w-4">{isOpen ? "▾" : "▸"}</span>
+                  {grp.name[lang]}
+                </span>
+                {activeCount > 0 ? (
+                  <span
+                    className="text-xs px-1.5 rounded-md bg-clear-hover
+                      border border-clear-normal"
+                  >
+                    {activeCount} {en ? "on" : "开"}
+                  </span>
+                ) : (
+                  <></>
+                )}
+              </button>
+              {isOpen ? entries.map(renderEntry) : <></>}
+            </div>
+          );
+        })}
       </div>
     </>
   );

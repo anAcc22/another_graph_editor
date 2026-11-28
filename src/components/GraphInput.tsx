@@ -1,8 +1,10 @@
 import { parseGraphInputEdges } from "./parseGraphInput";
 import { parseGraphInputParentChild } from "./parseGraphInput";
-import { useState, useEffect } from "react";
+import { parseGraphInputMatrix } from "./parseGraphInput";
+import { useState, useEffect, useRef } from "react";
+import { initialEdgesMode } from "./shareState";
 
-import { Settings } from "../types";
+import { EdgesMode, Settings } from "../types";
 import { ParsedGraph } from "../types";
 import { TestCases } from "../types";
 import { Randomizer } from "../types";
@@ -39,6 +41,12 @@ export function GraphInput({
     undefined,
   );
 
+  const [edgesMode, setEdgesMode] = useState<EdgesMode>(() =>
+    initialEdgesMode(inputId),
+  );
+  const edgesModeRef = useRef<EdgesMode>(edgesMode);
+  edgesModeRef.current = edgesMode;
+
   const processGraphInput = () => {
     if (testCases.get(inputId) === undefined) return;
     const inputFormat = testCases.get(inputId)!.inputFormat;
@@ -63,20 +71,18 @@ export function GraphInput({
     }
 
     if (inputFormat === "edges") {
-      parsedGraph = parseGraphInputEdges(
-        roots,
-        (
-          document.getElementById(
-            "graphInputEdges" + inputId,
-          ) as HTMLTextAreaElement
-        ).value,
-        (
-          document.getElementById(
-            "graphInputNodeLabelsEdges" + inputId,
-          ) as HTMLTextAreaElement
-        ).value,
-        inputId,
-      );
+      const edgesText = (
+        document.getElementById("graphInputEdges" + inputId) as HTMLTextAreaElement
+      ).value;
+      const labelsText = (
+        document.getElementById(
+          "graphInputNodeLabelsEdges" + inputId,
+        ) as HTMLTextAreaElement
+      ).value;
+      parsedGraph =
+        edgesModeRef.current === "matrix"
+          ? parseGraphInputMatrix(roots, edgesText, labelsText, inputId, directed)
+          : parseGraphInputEdges(roots, edgesText, labelsText, inputId);
       if (parsedGraph.status === "BAD") {
         setInputStatus(false);
       } else {
@@ -138,6 +144,16 @@ export function GraphInput({
       processGraphInput();
     }, 100);
   }, []);
+
+  // NOTE: re-read on List <-> Matrix, and on directed changes for matrices
+  // (they are read differently for directed / undirected graphs)
+  const lastModeRef = useRef<EdgesMode>(edgesMode);
+  useEffect(() => {
+    const modeChanged = lastModeRef.current !== edgesMode;
+    lastModeRef.current = edgesMode;
+    if (modeChanged || edgesMode === "matrix") processGraphInput();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [directed, edgesMode]);
 
   const processNodeLabels = () => {
     if (testCases.get(inputId) === undefined) return;
@@ -513,19 +529,53 @@ export function GraphInput({
           }
         ></textarea>
 
-        <h4
+        <div
           className={
             testCases.get(inputId)?.inputFormat === "edges"
-              ? "text-base font-semibold"
+              ? "flex justify-between items-center"
               : "hidden"
           }
         >
-          {settings.language == "en" ? "Edges" : "边集"}
-        </h4>
+          <h4 className="text-base font-semibold">
+            {edgesMode === "matrix"
+              ? settings.language == "en"
+                ? "Adjacency Matrix"
+                : "邻接矩阵"
+              : settings.language == "en"
+                ? "Edges"
+                : "边集"}
+          </h4>
+          <div className="text-sm">
+            {(["list", "matrix"] as EdgesMode[]).map((m, i) => (
+              <button
+                key={m}
+                className={`px-2 ${i === 0 ? "rounded-l-md" : "rounded-r-md"} ${
+                  edgesMode === m
+                    ? "bg-clear-hover"
+                    : `bg-ovr-darkened bg-opacity-50 hover:bg-clear-hover
+                      hover:bg-opacity-50`
+                }`}
+                onClick={() => setEdgesMode(m)}
+              >
+                {m === "list"
+                  ? settings.language == "en"
+                    ? "List"
+                    : "列表"
+                  : settings.language == "en"
+                    ? "Matrix"
+                    : "矩阵"}
+              </button>
+            ))}
+          </div>
+        </div>
         <textarea
           wrap="off"
           name="graphInputEdges"
           id={"graphInputEdges" + inputId}
+          data-edges-mode={edgesMode}
+          placeholder={
+            edgesMode === "matrix" ? "[n]\na11 a12 ...\na21 a22 ..." : undefined
+          }
           onChange={processGraphInput}
           onKeyDown={handleTextAreaKeyDown}
           rows={8}

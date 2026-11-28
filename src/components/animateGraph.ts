@@ -39,7 +39,18 @@ import {
   detectShortestPathAlgo,
 } from "./graphShortestPaths";
 import { buildTopoSort, isDAG } from "./graphTopoSort";
-import { buildTreeDiameters, buildTreeInfo } from "./graphTrees";
+import {
+  buildCentroids,
+  buildTreeDiameters,
+  buildTreeInfo,
+} from "./graphTrees";
+import { buildEuler } from "./graphEuler";
+import { buildMaxFlow } from "./graphFlow";
+import { buildMatching } from "./graphMatching";
+import { buildDfsOrder } from "./graphDfs";
+import { buildGirth } from "./graphCycle";
+import { buildCondensation } from "./graphCondensation";
+import { buildStats } from "./graphStats";
 
 import { drawLine, drawArrow, drawBridge, drawEdgeLabel } from "./drawingTools";
 import { drawCircle, drawHexagon, drawOctagon } from "./drawingTools";
@@ -272,11 +283,21 @@ let settings: Settings = {
   showTopoSort: false,
   showTreeDiameter: false,
   showTreeInfo: false,
+  showEuler: false,
+  showFlow: false,
+  showMatching: false,
+  showDfsOrder: false,
+  showCycle: false,
+  showCondensation: false,
+  showCentroid: false,
   spSource: "",
   spTarget: "",
   treeRoot: "",
   lcaU: "",
   lcaV: "",
+  flowSource: "",
+  flowSink: "",
+  dfsRoot: "",
   treeMode: false,
   bipartiteMode: false,
   gridMode: false,
@@ -656,19 +677,31 @@ function buildAlgoOverlay(): void {
 
   const g = buildArcGraph(nodes, edges, edgeLabels, directed, nodesToConceal);
 
-  publishGraphInfo({
+  const base: GraphInfo = {
     spAlgo: detectShortestPathAlgo(g),
     isDAG: directed ? isDAG(g) : true,
     names: g.nodes.map((u) => displayName(u, labelOffset)),
-  });
+    stats: buildStats(g, directed, edgeLabels),
+  };
 
-  const wantShortestPaths = settings.showShortestPaths;
-  const wantTopoSort = directed && settings.showTopoSort;
-  const wantTreeDiameter = !directed && settings.showTreeDiameter;
-  const wantTreeInfo = !directed && settings.showTreeInfo;
+  const want = {
+    shortestPaths: settings.showShortestPaths,
+    topoSort: directed && settings.showTopoSort,
+    treeDiameter: !directed && settings.showTreeDiameter,
+    treeInfo: !directed && settings.showTreeInfo,
+    euler: settings.showEuler,
+    flow: settings.showFlow,
+    matching: !directed && settings.showMatching,
+    dfsOrder: settings.showDfsOrder,
+    cycle: settings.showCycle,
+    condensation: directed && settings.showCondensation,
+    centroid: !directed && settings.showCentroid,
+  };
 
-  if (!(wantShortestPaths || wantTopoSort || wantTreeDiameter || wantTreeInfo))
+  if (!Object.values(want).some((x) => x)) {
+    publishGraphInfo(base);
     return;
+  }
 
   markOrder = markOrder.filter(
     (u) => nodeMap.has(u) && nodeMap.get(u)!.selected && !nodesToConceal.has(u),
@@ -684,14 +717,14 @@ function buildAlgoOverlay(): void {
 
   const ov = newOverlay();
 
-  if (wantShortestPaths) {
+  if (want.shortestPaths) {
     const source = typed(settings.spSource) ?? marked[0];
     const target = typed(settings.spTarget) ?? marked.find((u) => u !== source);
     buildShortestPaths(g, source, target, ov);
   }
-  if (wantTopoSort) buildTopoSort(g, ov);
-  if (wantTreeDiameter) buildTreeDiameters(g, ov);
-  if (wantTreeInfo) {
+  if (want.topoSort) buildTopoSort(g, ov);
+  if (want.treeDiameter) buildTreeDiameters(g, ov);
+  if (want.treeInfo) {
     const root =
       typed(settings.treeRoot) ?? (marked.length === 1 ? marked[0] : undefined);
     const lcaU = typed(settings.lcaU);
@@ -701,8 +734,22 @@ function buildAlgoOverlay(): void {
     else if (marked.length >= 2) lca = [marked[0], marked[1]];
     buildTreeInfo(g, root, lca, ov);
   }
+  if (want.centroid) buildCentroids(g, ov);
+  if (want.euler) buildEuler(g, directed, ov);
+  if (want.flow) {
+    const source = typed(settings.flowSource) ?? marked[0];
+    const sink = typed(settings.flowSink) ?? marked.find((u) => u !== source);
+    buildMaxFlow(g, directed, source, sink, ov);
+  }
+  if (want.matching) buildMatching(g, ov);
+  if (want.dfsOrder) {
+    buildDfsOrder(g, directed, typed(settings.dfsRoot) ?? marked[0], ov);
+  }
+  if (want.cycle) buildGirth(g, directed, ov);
+  if (want.condensation) buildCondensation(g, ov);
 
   algoOverlay = ov;
+  publishGraphInfo({ ...base, ...ov.info });
 }
 
 let lastGraphInfo = "";
@@ -1017,7 +1064,6 @@ function renderEdges(renderer: GraphRenderer) {
 
     const eBase = [e.split(" ")[0], e.split(" ")[1]].join(" ");
     const edr = settings.multiedgeMode ? parseInt(e.split(" ")[2]) : 0;
-    const eRev = e.split(" ")[1] + " " + e.split(" ")[0];
     const edrMax = edgeToPos.get(eBase);
 
     if (
@@ -1082,6 +1128,8 @@ function renderEdges(renderer: GraphRenderer) {
         ebccEdgeColor = undefined;
       }
     }
+
+    if (algoHighlight === "dashed") renderer.setLineDash([6, 6]);
 
     let isSelected = false;
 
@@ -1155,46 +1203,20 @@ function renderEdges(renderer: GraphRenderer) {
     let labelReverse = false;
     if (!settings.multiedgeMode) labelReverse = toReverse;
 
-    if (edgeLabels.has(e)) {
-      if (!edgeLabels.has(eRev)) {
-        drawEdgeLabel(
-          renderer,
-          pt1,
-          pt2,
-          r,
-          edgeLabels.get(e)!,
-          labelReverse,
-          settings,
-          nodeBorderWidthHalf,
-          edgeLabelColor,
-        );
-      } else {
-        if (e < eRev) {
-          drawEdgeLabel(
-            renderer,
-            pt1,
-            pt2,
-            r,
-            edgeLabels.get(e)!,
-            labelReverse,
-            settings,
-            nodeBorderWidthHalf,
-            edgeLabelColor,
-          );
-        } else {
-          drawEdgeLabel(
-            renderer,
-            pt1,
-            pt2,
-            r,
-            edgeLabels.get(e)!,
-            labelReverse,
-            settings,
-            nodeBorderWidthHalf,
-            edgeLabelColor,
-          );
-        }
-      }
+    const algoText = algoOverlay?.edgeTexts.get(e);
+    const label = algoText ?? edgeLabels.get(e);
+    if (label !== undefined) {
+      drawEdgeLabel(
+        renderer,
+        pt1,
+        pt2,
+        r,
+        label,
+        labelReverse,
+        settings,
+        nodeBorderWidthHalf,
+        algoText !== undefined ? algoAccentColor : edgeLabelColor,
+      );
     }
   }
 
